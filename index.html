@@ -597,6 +597,84 @@ main.wrap { max-width: 76rem; }
   <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
 </button>
 
+   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function () {
+  var firebaseConfig = {
+    // PASTE YOUR firebaseConfig VALUES HERE (apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId)
+  };
+  var OWNER_EMAIL = "YOUR_EMAIL@gmail.com";
+
+  firebase.initializeApp(firebaseConfig);
+  var auth = firebase.auth(), fs = firebase.firestore();
+
+  function mapErr(e) {
+    var code = e && e.code, o = new Error(e && e.message);
+    if (code === "permission-denied") o.code = "not_granted";
+    else if (code === "resource-exhausted") o.code = "quota_exceeded";
+    else o.code = code;
+    return o;
+  }
+
+  var userP = new Promise(function (res) {
+    var un = auth.onAuthStateChanged(function (u) {
+      if (u) { un(); res(u); }
+      else auth.signInAnonymously().catch(function () { un(); res(null); });
+    });
+  });
+
+  var db = {
+    doc: function (p) {
+      var r = fs.doc(p);
+      return { set: function (d) { return userP.then(function () { return r.set(d); }).catch(function (e) { throw mapErr(e); }); } };
+    },
+    collection: function (n) {
+      var q = fs.collection(n);
+      var api = {
+        orderBy: function (f, d) { q = q.orderBy(f, d); return api; },
+        limit: function (k) { q = q.limit(k); return api; },
+        onSnapshot: function (ok, err) { return q.onSnapshot({ includeMetadataChanges: true }, ok, err); }
+      };
+      return api;
+    }
+  };
+
+  window.claude = {
+    use: function (name) {
+      if (name === "db") return Promise.resolve(db);
+      if (name === "user") {
+        return userP.then(function (u) {
+          if (!u) return null;
+          var owner = !u.isAnonymous && u.emailVerified && u.email === OWNER_EMAIL;
+          return {
+            id: function () { return Promise.resolve(u.uid); },
+            isOwner: function () { return Promise.resolve(owner); },
+            can: function () { return Promise.resolve(true); }
+          };
+        });
+      }
+      return Promise.resolve(null);
+    }
+  };
+
+  var btn = document.createElement("button");
+  btn.className = "btn ghost";
+  btn.type = "button";
+  btn.textContent = "I'm Samir, sign in";
+  document.getElementById("vault").appendChild(btn);
+  btn.onclick = function () {
+    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+      .then(function () { location.reload(); })
+      .catch(function () {});
+  };
+  userP.then(function (u) {
+    if (u && !u.isAnonymous && u.email === OWNER_EMAIL) btn.hidden = true;
+  });
+})();
+</script>
+
 <script>
 (function () {
   "use strict";
